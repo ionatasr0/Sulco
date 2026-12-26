@@ -21,12 +21,18 @@ class RadioEngine extends ChangeNotifier {
   String? error;
   int _request = 0;
 
+  /// Tempo ouvindo a radio atual.
+  final Stopwatch listening = Stopwatch();
+
   RadioEngine() {
     _player.playerStateStream.listen((s) {
       playing = s.playing && s.processingState != ProcessingState.completed;
       loading = s.playing &&
           (s.processingState == ProcessingState.loading ||
               s.processingState == ProcessingState.buffering);
+      s.playing && s.processingState == ProcessingState.ready
+          ? listening.start()
+          : listening.stop();
       notifyListeners();
     });
     _player.icyMetadataStream.listen((m) {
@@ -47,6 +53,9 @@ class RadioEngine extends ChangeNotifier {
     final request = ++_request;
     current = s;
     track = '';
+    listening
+      ..stop()
+      ..reset();
     error = null;
     loading = true;
     notifyListeners();
@@ -54,7 +63,14 @@ class RadioEngine extends ChangeNotifier {
       await _player.stop();
       final uri = await _resolve(s.url);
       if (request != _request) return;
-      final tag = MediaItem(id: s.id, title: s.name, artist: 'Ao vivo', isLive: true);
+      final art = Uri.tryParse(s.logo);
+      final tag = MediaItem(
+        id: s.id,
+        title: s.name,
+        artist: 'Ao vivo',
+        isLive: true,
+        artUri: art != null && art.scheme.startsWith('http') ? art : null,
+      );
       final source = s.hls || uri.path.toLowerCase().endsWith('.m3u8')
           ? HlsAudioSource(uri, tag: tag)
           : AudioSource.uri(uri, tag: tag);

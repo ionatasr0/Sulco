@@ -31,11 +31,11 @@ class Catalog {
 
   static Future<List<Station>> search(Map<String, String> filter) async {
     final r = await _get('/json/stations/search', {
-      ...filter,
       'order': 'clickcount',
       'reverse': 'true',
       'hidebroken': 'true',
       'limit': '80',
+      ...filter,
     });
     final list = jsonDecode(utf8.decode(r.bodyBytes)) as List<dynamic>;
     final out = <Station>[];
@@ -55,6 +55,11 @@ class Catalog {
           if (kbps > 0) '$kbps kbps',
         ].join(' · '),
         hls: j['hls'] == 1,
+        logo: ((j['favicon'] as String?) ?? '').trim(),
+        place: [
+          for (final part in [j['state'], j['country']])
+            if (part is String && part.trim().isNotEmpty) part.trim(),
+        ].join(', '),
       ));
     }
     return out;

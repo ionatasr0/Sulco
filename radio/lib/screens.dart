@@ -5,6 +5,7 @@ import 'library.dart';
 import 'radio_engine.dart';
 import 'station.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 const _countries = {
   'Brasil': 'BR',
@@ -27,6 +28,8 @@ const _genres = {
   'Jazz': 'jazz',
 };
 
+const _tabs = ['Favoritas', 'Top 100', 'Países', 'Gêneros', 'Busca'];
+
 class Home extends StatefulWidget {
   final Library library;
   final RadioEngine engine;
@@ -38,8 +41,10 @@ class Home extends StatefulWidget {
 
 class _HomeState extends State<Home> {
   int tab = 0;
-  bool byCountry = true;
-  String filter = 'Brasil';
+
+  /// Pais ou genero aberto; nulo mostra a lista para escolher.
+  String? country;
+  String? genre;
   String query = '';
   Future<List<Station>>? results;
 
@@ -49,14 +54,18 @@ class _HomeState extends State<Home> {
   Library get library => widget.library;
   RadioEngine get engine => widget.engine;
 
-  void _search() {
-    final f = query.isNotEmpty
-        ? {'name': query}
-        : byCountry
-            ? {'countrycode': _countries[filter]!}
-            : {'tag': _genres[filter]!};
+  Map<String, String>? get _filter => switch (tab) {
+        1 => {'limit': '100'},
+        2 when country != null => {'countrycode': _countries[country]!},
+        3 when genre != null => {'tag': _genres[genre]!},
+        4 when query.isNotEmpty => {'name': query},
+        _ => null,
+      };
+
+  void _load() {
+    final f = _filter;
     setState(() {
-      results = Catalog.search(f);
+      results = f == null ? null : Catalog.search(f);
     });
   }
 
@@ -78,242 +87,148 @@ class _HomeState extends State<Home> {
       builder: (context, _) => Scaffold(
         body: SafeArea(
           child: Column(children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
-              child: Row(children: [
-                Expanded(child: Text(tab == 0 ? 'Favoritas' : 'Explorar', style: titleStyle(30))),
-                OutlinedButton(onPressed: _addLink, child: const Text('+ Link')),
-              ]),
-            ),
-            Expanded(child: tab == 0 ? _favorites() : _explore()),
-            if (engine.current != null) _miniPlayer(engine.current!),
+            NowPlaying(library: library, engine: engine),
+            TunerPanel(engine: engine, onStep: _step),
+            _tabBar(),
+            Expanded(child: _body()),
           ]),
-        ),
-        bottomNavigationBar: NavigationBar(
-          backgroundColor: rail,
-          selectedIndex: tab,
-          onDestinationSelected: (i) {
-            setState(() => tab = i);
-            if (i == 1 && results == null) _search();
-          },
-          destinations: const [
-            NavigationDestination(icon: Icon(Icons.star), label: 'Favoritas'),
-            NavigationDestination(icon: Icon(Icons.explore), label: 'Explorar'),
-          ],
         ),
       ),
     );
   }
 
-  Widget _favorites() {
-    if (library.favorites.isEmpty) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(32),
-          child: Text(
-            'Nada aqui ainda. Favorite uma rádio no Explorar ou cole um link.',
-            textAlign: TextAlign.center,
-          ),
-        ),
-      );
-    }
-    return _list(library.favorites);
-  }
-
-  Widget _list(List<Station> stations) => ListView.builder(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-        itemCount: stations.length,
-        itemBuilder: (context, i) {
-          final s = stations[i];
-          final (back, front) = colorsFor(s.id);
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Material(
-              color: back,
-              child: ListTile(
-                onTap: () => _play(s, stations),
-                title: Text(s.name,
-                    maxLines: 2, overflow: TextOverflow.ellipsis, style: titleStyle(18, front)),
-                subtitle: s.info.isEmpty ? null : Text(s.info, style: TextStyle(color: front)),
-                trailing: IconButton(
-                  icon: Icon(library.has(s) ? Icons.star : Icons.star_border, color: front),
-                  onPressed: () => library.toggle(s),
+  Widget _tabBar() => Container(
+        color: rail,
+        child: Row(children: [
+          for (var i = 0; i < _tabs.length; i++)
+            Expanded(
+              child: InkWell(
+                onTap: () {
+                  tab = i;
+                  _load();
+                },
+                child: Container(
+                  height: 44,
+                  alignment: Alignment.center,
+                  color: tab == i ? ink : null,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Text(_tabs[i], style: TextStyle(color: tab == i ? bg : muted)),
+                    ),
+                  ),
                 ),
               ),
             ),
-          );
-        },
+        ]),
       );
 
-  Widget _explore() {
-    final options = byCountry ? _countries : _genres;
-    return Column(children: [
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: TextField(
-          textInputAction: TextInputAction.search,
-          decoration: const InputDecoration(
-            hintText: 'Buscar rádio pelo nome',
-            prefixIcon: Icon(Icons.search),
+  Widget _body() {
+    switch (tab) {
+      case 0:
+        return _stations(library.favorites, header: [
+          ListTile(
+            leading: const Icon(Icons.add_link),
+            title: const Text('Adicionar link'),
+            onTap: _addLink,
           ),
-          onSubmitted: (v) {
-            query = v.trim();
-            _search();
-          },
-        ),
-      ),
-      Padding(
-        padding: const EdgeInsets.all(8),
-        child: SegmentedButton<bool>(
-          segments: const [
-            ButtonSegment(value: true, label: Text('País')),
-            ButtonSegment(value: false, label: Text('Gênero')),
-          ],
-          selected: {byCountry},
-          onSelectionChanged: (v) {
-            byCountry = v.first;
-            filter = byCountry ? 'Brasil' : 'Forró';
-            query = '';
-            _search();
-          },
-        ),
-      ),
-      Expanded(
-        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Expanded(
-            child: FutureBuilder<List<Station>>(
-              future: results,
-              builder: (context, snap) {
-                if (snap.connectionState != ConnectionState.done) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                if (snap.hasError) {
-                  return Center(
-                    child: TextButton(
-                      onPressed: _search,
-                      child: const Text('Sem conexão. Tentar de novo'),
-                    ),
-                  );
-                }
-                final list = snap.data ?? const <Station>[];
-                if (list.isEmpty) return const Center(child: Text('Nenhuma rádio achada'));
-                return _list(list);
+          if (library.favorites.isEmpty)
+            const ListTile(title: Text('Favorite uma rádio com a estrela ou cole um link.')),
+        ]);
+      case 2:
+        return country == null
+            ? _choices(_countries.keys, (name) => country = name)
+            : _remote(back: country, onBack: () => country = null);
+      case 3:
+        return genre == null
+            ? _choices(_genres.keys, (name) => genre = name)
+            : _remote(back: genre, onBack: () => genre = null);
+      case 4:
+        return Column(children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: TextFormField(
+              initialValue: query,
+              textInputAction: TextInputAction.search,
+              decoration: const InputDecoration(
+                hintText: 'Nome da rádio',
+                prefixIcon: Icon(Icons.search),
+              ),
+              onFieldSubmitted: (v) {
+                query = v.trim();
+                _load();
               },
             ),
           ),
-          Container(
-            width: 46,
-            color: rail,
-            child: ListView(children: [
-              for (final name in options.keys)
-                InkWell(
-                  onTap: () {
-                    filter = name;
-                    query = '';
-                    _search();
-                  },
-                  child: Container(
-                    color: name == filter && query.isEmpty ? ink : null,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    alignment: Alignment.center,
-                    child: RotatedBox(
-                      quarterTurns: 1,
-                      child: Text(name,
-                          style: TextStyle(color: name == filter && query.isEmpty ? bg : muted)),
-                    ),
-                  ),
-                ),
-            ]),
+          Expanded(child: _remote()),
+        ]);
+      default:
+        return _remote();
+    }
+  }
+
+  Widget _choices(Iterable<String> names, void Function(String) pick) => ListView(children: [
+        for (final name in names)
+          ListTile(
+            title: Text(name, style: titleStyle(18)),
+            trailing: const Icon(Icons.chevron_right),
+            shape: const Border(bottom: BorderSide(color: line)),
+            onTap: () {
+              pick(name);
+              _load();
+            },
           ),
-        ]),
-      ),
-    ]);
-  }
+      ]);
 
-  String get _nowPlaying {
-    if (engine.error != null) return engine.error!;
-    if (engine.loading) return 'Sintonizando...';
-    if (!engine.playing) return 'Pausado';
-    return engine.track.isEmpty ? 'Ao vivo' : engine.track;
-  }
-
-  Widget _miniPlayer(Station s) {
-    final (back, front) = colorsFor(s.id);
-    return Material(
-      color: back,
-      child: ListTile(
-        onTap: _openPlayer,
-        title: Text(s.name,
-            maxLines: 1, overflow: TextOverflow.ellipsis, style: titleStyle(16, front)),
-        subtitle: Text(_nowPlaying,
-            maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: front)),
-        trailing: IconButton(
-          icon: Icon(engine.playing || engine.loading ? Icons.pause : Icons.play_arrow,
-              color: front),
-          onPressed: engine.toggle,
+  Widget _remote({String? back, VoidCallback? onBack}) {
+    final header = <Widget>[
+      if (back != null)
+        ListTile(
+          leading: const Icon(Icons.arrow_back),
+          title: Text(back, style: titleStyle(18)),
+          onTap: () {
+            onBack!();
+            _load();
+          },
         ),
-      ),
+    ];
+    return FutureBuilder<List<Station>>(
+      key: ObjectKey(results),
+      future: results,
+      builder: (context, snap) {
+        if (results == null) return const SizedBox.shrink();
+        final done = snap.connectionState == ConnectionState.done;
+        return _stations(snap.data ?? const <Station>[], header: [
+          ...header,
+          if (!done)
+            const Padding(
+              padding: EdgeInsets.all(32),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (snap.hasError)
+            ListTile(title: const Text('Sem conexão. Tentar de novo'), onTap: _load)
+          else if (snap.data!.isEmpty)
+            const ListTile(title: Text('Nenhuma rádio achada')),
+        ]);
+      },
     );
   }
 
-  void _openPlayer() {
-    Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (context) => ListenableBuilder(
-        listenable: Listenable.merge([library, engine]),
-        builder: (context, _) {
-          final s = engine.current!;
-          final (back, front) = colorsFor(s.id);
-          return Scaffold(
-            appBar: AppBar(backgroundColor: bg, title: const Text('● AO VIVO')),
-            body: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Expanded(
-                    child: Container(
-                      color: back,
-                      padding: const EdgeInsets.all(24),
-                      alignment: Alignment.bottomLeft,
-                      child: Text(s.name,
-                          maxLines: 4,
-                          overflow: TextOverflow.ellipsis,
-                          style: titleStyle(36, front)),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  Row(children: [
-                    Expanded(child: Text(_nowPlaying, maxLines: 3, style: titleStyle(20))),
-                    IconButton(
-                      iconSize: 32,
-                      icon: Icon(library.has(s) ? Icons.star : Icons.star_border),
-                      onPressed: () => library.toggle(s),
-                    ),
-                  ]),
-                  if (s.info.isNotEmpty) Text(s.info, style: const TextStyle(color: muted)),
-                  const SizedBox(height: 20),
-                  Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                    IconButton(
-                        iconSize: 40,
-                        onPressed: () => _step(-1),
-                        icon: const Icon(Icons.skip_previous)),
-                    IconButton.filled(
-                      iconSize: 48,
-                      onPressed: engine.toggle,
-                      icon: Icon(engine.playing || engine.loading ? Icons.pause : Icons.play_arrow),
-                    ),
-                    IconButton(
-                        iconSize: 40,
-                        onPressed: () => _step(1),
-                        icon: const Icon(Icons.skip_next)),
-                  ]),
-                ]),
-              ),
-            ),
+  Widget _stations(List<Station> stations, {List<Widget> header = const []}) => ListView.builder(
+        itemCount: header.length + stations.length,
+        itemBuilder: (context, i) {
+          if (i < header.length) return header[i];
+          final s = stations[i - header.length];
+          return StationRow(
+            station: s,
+            selected: s.id == engine.current?.id,
+            favorite: library.has(s),
+            onTap: () => _play(s, stations),
+            onStar: () => library.toggle(s),
           );
         },
-      ),
-    ));
-  }
+      );
 
   Future<void> _addLink() async {
     var name = '';

@@ -5,6 +5,8 @@ class Station {
   final String info;
   final bool hls;
   final bool custom;
+  final String logo;
+  final String place;
 
   const Station({
     required this.id,
@@ -13,6 +15,8 @@ class Station {
     this.info = '',
     this.hls = false,
     this.custom = false,
+    this.logo = '',
+    this.place = '',
   });
 
   Map<String, dynamic> toJson() => {
@@ -22,6 +26,8 @@ class Station {
         'info': info,
         'hls': hls,
         'custom': custom,
+        'logo': logo,
+        'place': place,
       };
 
   factory Station.fromJson(Map<String, dynamic> j) => Station(
@@ -31,5 +37,7 @@ class Station {
         info: j['info'] as String? ?? '',
         hls: j['hls'] as bool? ?? false,
         custom: j['custom'] as bool? ?? false,
+        logo: j['logo'] as String? ?? '',
+        place: j['place'] as String? ?? '',
       );
 }
