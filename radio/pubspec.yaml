@@ -1,0 +1,19 @@
+name: sulco_radio
+description: Sulco Radio, radios online com cara de Sulco.
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  just_audio: ^0.10.4
+  just_audio_background: ^0.0.1-beta.17
+  shared_preferences: ^2.3.0
+  http: ^1.2.0
+  google_fonts: ^6.2.1
+
+flutter:
+  uses-material-design: true

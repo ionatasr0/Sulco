@@ -1,0 +1,49 @@
+name: Radio APK
+
+on:
+  push:
+    branches: [radio]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: radio
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Criar a pasta Android e colocar os nossos arquivos
+        run: |
+          flutter create --platforms=android --org dev.jooj --project-name sulco_radio .
+          rm -rf test
+          cp android_overlay/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+          cp -r android_overlay/res/. android/app/src/main/res/
+          mkdir -p ~/.android
+          cp ../signing/teste.keystore ~/.android/debug.keystore
+      - run: flutter pub get
+      - name: Analisar
+        run: |
+          set -o pipefail
+          flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tee analyze.txt || { grep -E ' (error|warning) ' analyze.txt | head -20 | sed 's/^/::error::/'; exit 1; }
+      - name: APK
+        run: |
+          set -o pipefail
+          flutter build apk --release --build-number "$GITHUB_RUN_NUMBER" 2>&1 | tee build.txt || { grep -E '^e:|error:|Error|FAILURE' -A2 build.txt | head -30 | sed 's/^/::error::/'; exit 1; }
+          cp build/app/outputs/flutter-apk/app-release.apk "SulcoRadio-${GITHUB_SHA::7}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SulcoRadio-APK
+          path: radio/SulcoRadio-*.apk
+          retention-days: 14
