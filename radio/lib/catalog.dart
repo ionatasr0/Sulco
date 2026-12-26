@@ -5,6 +5,13 @@ import 'package:http/http.dart' as http;
 import 'station.dart';
 
 /// Catalogo aberto Radio Browser (https://docs.radio-browser.info).
+class Choice {
+  final String label;
+  final String value;
+  final int count;
+  const Choice(this.label, this.value, [this.count = 0]);
+}
+
 class Catalog {
   static const _hosts = [
     'de1.api.radio-browser.info',
@@ -63,6 +70,25 @@ class Catalog {
       ));
     }
     return out;
+  }
+
+  static Future<List<Choice>> countries() => _choices('/json/countries', 'iso_3166_1', 400);
+
+  static Future<List<Choice>> genres() => _choices('/json/tags', 'name', 300);
+
+  static Future<List<Choice>> _choices(String path, String valueKey, int limit) async {
+    final r = await _get(path, {
+      'order': 'stationcount',
+      'reverse': 'true',
+      'hidebroken': 'true',
+      'limit': '$limit',
+    });
+    final list = jsonDecode(utf8.decode(r.bodyBytes)) as List<dynamic>;
+    return [
+      for (final j in list.cast<Map<String, dynamic>>())
+        if (((j[valueKey] as String?) ?? '').isNotEmpty && ((j['name'] as String?) ?? '').isNotEmpty)
+          Choice(j['name'] as String, j[valueKey] as String, (j['stationcount'] as num?)?.toInt() ?? 0),
+    ];
   }
 
   /// Avisa o catalogo que a radio foi tocada.
