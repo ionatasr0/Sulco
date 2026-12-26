@@ -1,0 +1,33 @@
+name: sulco
+description: O player para ouvir um disco inteiro prestando atenção.
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.8.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  just_audio: ^0.10.6
+  audio_service: ^0.18.18
+  audio_session: ^0.2.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/fonts/LICENCA-barlow.txt
+    - assets/fonts/LICENCA-michroma.txt
+  fonts:
+    - family: Michroma
+      fonts:
+        - asset: assets/fonts/michroma.ttf
+    - family: Barlow
+      fonts:
+        - asset: assets/fonts/barlow-400.ttf
+        - asset: assets/fonts/barlow-600.ttf
+          weight: 600
